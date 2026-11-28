@@ -26,7 +26,10 @@ st.set_page_config(
 st.session_state.setdefault("messages", [])
 
 
-@st.cache_resource(show_spinner="Indexing 3-page EHS manual into FAISS with OpenAI embeddings...")
+@st.cache_resource(
+    max_entries=4,
+    show_spinner="Indexing 3-page EHS manual into FAISS with OpenAI embeddings...",
+)
 def get_vectorstore_and_chunks(openai_key: str):
     """Build and cache the FAISS vector store across reruns and sessions."""
     return build_faiss_index(openai_api_key=openai_key)
@@ -50,12 +53,32 @@ def render_grounding_sources(sources: list[dict[str, object]]) -> None:
                 st.text(str(src["content"]))
 
 
-openai_key, deepseek_key = resolve_api_keys()
-keys_ready = bool(openai_key and deepseek_key)
+env_openai_key, env_deepseek_key = resolve_api_keys()
 
 with st.sidebar:
     st.subheader("SafePulse EHS RAG", anchor=False)
     st.caption("SaaS Environmental, Health & Safety Incident Reporting assistant")
+
+    with st.container(border=True):
+        st.markdown("**API keys**")
+        entered_openai_key = st.text_input(
+            "OpenAI API key",
+            type="password",
+            placeholder="sk-... (optional if set in secrets/.env)",
+            key="openai_api_key_input",
+            help="Used for text-embedding-3-small. Overrides secrets/.env when entered.",
+        ).strip()
+        entered_deepseek_key = st.text_input(
+            "DeepSeek API key",
+            type="password",
+            placeholder="sk-... (optional if set in secrets/.env)",
+            key="deepseek_api_key_input",
+            help="Used for deepseek-chat. Overrides secrets/.env when entered.",
+        ).strip()
+
+    openai_key = entered_openai_key or env_openai_key
+    deepseek_key = entered_deepseek_key or env_deepseek_key
+    keys_ready = bool(openai_key and deepseek_key)
 
     with st.container(border=True):
         st.markdown("**Model stack**")
@@ -64,7 +87,12 @@ with st.sidebar:
         st.caption("Vector store: `FAISS` (in-memory)")
 
     if keys_ready:
-        st.success("API keys loaded", icon=":material/check_circle:")
+        source_label = (
+            "sidebar input"
+            if (entered_openai_key or entered_deepseek_key)
+            else "secrets / .env"
+        )
+        st.success(f"API keys ready ({source_label})", icon=":material/check_circle:")
     else:
         missing = []
         if not openai_key:
@@ -72,7 +100,7 @@ with st.sidebar:
         if not deepseek_key:
             missing.append("`DEEPSEEK_API_KEY`")
         st.error(
-            f"Missing {', '.join(missing)}. Add them to `.env` locally or Streamlit Cloud Secrets.",
+            f"Missing {', '.join(missing)}. Enter them above, or set them in `.streamlit/secrets.toml` / `.env`.",
             title="Configuration required",
         )
 
@@ -103,9 +131,9 @@ st.caption(
 
 if not keys_ready:
     st.info(
-        "Configure `OPENAI_API_KEY` (for `text-embedding-3-small`) and "
-        "`DEEPSEEK_API_KEY` (for `deepseek-chat`) in `.streamlit/secrets.toml`, `.env`, "
-        "or Streamlit Community Cloud Secrets, then reload the app.",
+        "Enter your `OPENAI_API_KEY` (for `text-embedding-3-small`) and "
+        "`DEEPSEEK_API_KEY` (for `deepseek-chat`) in the sidebar, or configure them in "
+        "`.streamlit/secrets.toml`, `.env`, or Streamlit Community Cloud Secrets.",
         title="Waiting for API credentials",
         icon=":material/key:",
     )
